@@ -362,3 +362,73 @@ static bool on_cam_hotkeys_clicked(obs_properties_t*, obs_property_t*, void*) {
     OpenOBSHotkeysSettings();
     return false;
 }
+static obs_properties_t* cammaster_properties(void* data) {
+    obs_properties_t* props = obs_properties_create();
+
+    obs_property_t* preset_list = obs_properties_add_list(
+        props, "preset", "Цветовой пресет камеры",
+        OBS_COMBO_TYPE_LIST, OBS_COMBO_FORMAT_STRING
+    );
+    for (const auto& p : GetVideoPresets()) {
+        obs_property_list_add_string(preset_list, p.name.c_str(), p.id.c_str());
+    }
+    obs_property_list_add_string(preset_list, "Пользовательский (Custom)", "custom");
+    obs_property_set_modified_callback2(preset_list, on_video_preset_changed, data);
+
+    obs_properties_add_bool(props, "compare_original", "👁️ Сравнить «До / После» (Показать оригинал)");
+    obs_properties_add_button(props, "btn_cam_hotkeys", "⌨️ Настроить горячие клавиши слотов в OBS", on_cam_hotkeys_clicked);
+
+    obs_properties_t* grp_slots = obs_properties_create();
+    obs_property_t* slot_list = obs_properties_add_list(
+        grp_slots, "active_slot", "Активный слот ракурса (автосохранение)",
+        OBS_COMBO_TYPE_LIST, OBS_COMBO_FORMAT_INT
+    );
+    obs_property_list_add_int(slot_list, "Слот 1: Игра (Круг в углу)", 0);
+    obs_property_list_add_int(slot_list, "Слот 2: Общение (Крупное окно)", 1);
+    obs_property_list_add_int(slot_list, "Слот 3: Крупный план (Зум)", 2);
+    obs_property_list_add_int(slot_list, "Слот 4: Свободный 1", 3);
+    obs_property_list_add_int(slot_list, "Слот 5: Свободный 2", 4);
+    obs_property_list_add_int(slot_list, "Слот 6: На весь экран", 5);
+    obs_property_set_modified_callback2(slot_list, on_slot_changed, data);
+
+    obs_properties_add_bool(grp_slots, "animate_move", "Плавная анимация переезда при смене слота");
+    obs_properties_add_float_slider(grp_slots, "pos_x", "Позиция X на экране (px)", -500.0, 2500.0, 1.0);
+    obs_properties_add_float_slider(grp_slots, "pos_y", "Позиция Y на экране (px)", -500.0, 1500.0, 1.0);
+    obs_properties_add_float_slider(grp_slots, "scale_pct", "Размер окна в сцене (%)", 10.0, 150.0, 0.5);
+    obs_properties_add_float_slider(grp_slots, "zoom_pct", "Цифровой зум внутри рамки (%)", 100.0, 250.0, 1.0);
+    obs_properties_add_float_slider(grp_slots, "crop_left", "Обрезка слева (%)", 0.0, 45.0, 0.5);
+    obs_properties_add_float_slider(grp_slots, "crop_right", "Обрезка справа (%)", 0.0, 45.0, 0.5);
+    obs_properties_add_float_slider(grp_slots, "crop_top", "Обрезка сверху (%)", 0.0, 45.0, 0.5);
+    obs_properties_add_float_slider(grp_slots, "crop_bottom", "Обрезка снизу (%)", 0.0, 45.0, 0.5);
+    obs_properties_add_float_slider(grp_slots, "roundness_pct", "Скругление углов (100% = Круг)", 0.0, 100.0, 1.0);
+    obs_properties_add_float_slider(grp_slots, "border_px", "Толщина рамки (px)", 0.0, 25.0, 0.5);
+    obs_properties_add_color_alpha(grp_slots, "border_color", "Цвет рамки");
+    obs_properties_add_group(props, "grp_slots", "1. Слоты позиции, кадрирование и рамка", OBS_GROUP_NORMAL, grp_slots);
+
+    obs_properties_t* grp_portrait = obs_properties_create();
+    obs_properties_add_bool(grp_portrait, "portrait_en", "Включить портретную обработку");
+    obs_properties_add_float_slider(grp_portrait, "skin_smooth", "Сглаживание кожи (Beauty)", 0.0, 1.0, 0.02);
+    obs_properties_add_float_slider(grp_portrait, "sharpen", "Резкость деталей (Sharpen)", 0.0, 1.0, 0.02);
+    obs_properties_add_float_slider(grp_portrait, "bg_blur", "Портретное размытие фона (без лагов)", 0.0, 1.0, 0.02);
+    obs_properties_add_group(props, "grp_portrait", "2. Портрет и размытие фона", OBS_GROUP_NORMAL, grp_portrait);
+
+    obs_properties_t* grp_light = obs_properties_create();
+    obs_properties_add_bool(grp_light, "light_en", "Включить коррекцию света");
+    obs_properties_add_float_slider(grp_light, "exposure", "Экспозиция / Яркость", -1.0, 1.0, 0.02);
+    obs_properties_add_float_slider(grp_light, "contrast", "Контраст", 0.5, 1.5, 0.02);
+    obs_properties_add_float_slider(grp_light, "shadows", "Вытягивание теней", -0.5, 0.5, 0.02);
+    obs_properties_add_group(props, "grp_light", "3. Свет и экспозиция", OBS_GROUP_NORMAL, grp_light);
+
+    obs_properties_t* grp_color = obs_properties_create();
+    obs_properties_add_bool(grp_color, "color_en", "Включить цветокоррекцию");
+    obs_properties_add_float_slider(grp_color, "temperature", "Температура (Холод / Тепло)", -1.0, 1.0, 0.02);
+    obs_properties_add_float_slider(grp_color, "tint", "Оттенок (Tint)", -1.0, 1.0, 0.02);
+    obs_properties_add_float_slider(grp_color, "vibrance", "Насыщенность", 0.0, 2.0, 0.02);
+    obs_properties_add_float_slider(grp_color, "monochrome", "Ч/Б режим", 0.0, 1.0, 0.05);
+    obs_properties_add_bool(grp_color, "cinema_en", "Включить кино-эффекты");
+    obs_properties_add_float_slider(grp_color, "vignette", "Виньетка по краям", 0.0, 1.0, 0.02);
+    obs_properties_add_float_slider(grp_color, "teal_orange", "Кино-тонирование (Teal & Orange)", 0.0, 1.0, 0.02);
+    obs_properties_add_group(props, "grp_color", "4. Цвет и кино-эффекты", OBS_GROUP_NORMAL, grp_color);
+
+    return props;
+}
