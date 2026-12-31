@@ -12,6 +12,8 @@
 #include <QProgressBar>
 #include <QFrame>
 #include <QTimer>
+#include <QScrollArea>
+#include <QStyle>
 
 #include <obs-module.h>
 #include <obs-frontend-api.h>
@@ -21,7 +23,6 @@
 #include "audio-presets.hpp"
 #include "plugin-helpers.hpp"
 
-// Вспомогательная строка: Название + Слайдер + Значение справа
 struct ParamRow {
     QSlider* slider = nullptr;
     QLabel* valLabel = nullptr;
@@ -67,12 +68,10 @@ public:
     QProgressBar* meterIn = nullptr;
     QProgressBar* meterOut = nullptr;
 
-    // 1. Чистота и шум
     QCheckBox* nsEn = nullptr;    ParamRow nsPct;
     QCheckBox* gateEn = nullptr;  ParamRow gateThresh;
     QCheckBox* hpfEn = nullptr;   ParamRow hpfFreq;
 
-    // 2. Тембр и характер
     QCheckBox* warmthEn = nullptr; ParamRow warmthPct;
     QCheckBox* eqEn = nullptr;
     ParamRow eqBass;
@@ -80,54 +79,58 @@ public:
     ParamRow eqAir;
     QCheckBox* deessEn = nullptr;  ParamRow deessPct;
 
-    // 3. Плотность и громкость
     QCheckBox* agcEn = nullptr;    ParamRow agcPct;
     QCheckBox* compEn = nullptr;   ParamRow compRatio;
     ParamRow outGain;
     QCheckBox* limEn = nullptr;
 
-    // 4. Пространство (вокал)
     QCheckBox* revEn = nullptr;    ParamRow revMix;
     QComboBox* revTypeCombo = nullptr;
 
     VocalStudioWidget(obs_source_t* source, std::atomic<float>* pIn, std::atomic<float>* pOut, QWidget* parent = nullptr)
         : QWidget(parent), filterSource(source), peakInPtr(pIn), peakOutPtr(pOut) {
 
-        setMinimumWidth(720);
+        setMinimumSize(620, 420);
         setStyleSheet(R"(
-            QWidget { background-color: #16181f; color: #e2e8f0; font-family: 'Segoe UI', sans-serif; font-size: 12px; }
-            QFrame#Card { background-color: #1e212b; border: 1px solid #2d3240; border-radius: 8px; }
-            QLabel#CardTitle { font-weight: 700; font-size: 12px; color: #a78bfa; text-transform: uppercase; letter-spacing: 0.5px; }
-            QComboBox { background-color: #252936; border: 1px solid #3b4254; border-radius: 6px; padding: 5px 10px; color: #f8fafc; font-weight: 600; }
+            VocalStudioWidget, QScrollArea, QWidget#ScrollBody { background-color: #16181f; border: none; }
+            QLabel, QCheckBox { background: transparent; color: #e2e8f0; font-family: 'Segoe UI', sans-serif; font-size: 12px; }
+            QFrame#Card { background-color: #1e212b; border: 1px solid #2d3240; border-radius: 10px; }
+            QLabel#CardTitle { background: transparent; font-weight: 700; font-size: 12px; color: #a78bfa; text-transform: uppercase; letter-spacing: 0.5px; padding-bottom: 4px; }
+            QComboBox { background-color: #252936; border: 1px solid #3b4254; border-radius: 6px; padding: 5px 10px; color: #f8fafc; font-weight: 600; font-size: 12px; }
             QComboBox:hover { border-color: #7c3aed; }
-            QPushButton { background-color: #252936; border: 1px solid #3b4254; border-radius: 6px; padding: 5px 12px; font-weight: 600; }
+            QComboBox QAbstractItemView { background-color: #1e212b; color: #f8fafc; selection-background-color: #7c3aed; border: 1px solid #3b4254; }
+            QPushButton { background-color: #252936; border: 1px solid #3b4254; border-radius: 6px; padding: 6px 12px; color: #f8fafc; font-weight: 600; font-size: 12px; }
             QPushButton:hover { background-color: #2f3545; border-color: #7c3aed; }
             QPushButton#ActiveBtn { background-color: #7c3aed; border-color: #8b5cf6; color: #ffffff; }
             QPushButton#BypassActive { background-color: #dc2626; border-color: #ef4444; color: #ffffff; }
-            QCheckBox { spacing: 6px; font-weight: 600; color: #cbd5e1; }
-            QCheckBox::indicator { width: 15px; height: 15px; border-radius: 4px; border: 1px solid #475569; background: #16181f; }
+            QCheckBox { spacing: 8px; font-weight: 600; color: #f1f5f9; padding: 3px 0px; }
+            QCheckBox::indicator { width: 16px; height: 16px; border-radius: 4px; border: 1px solid #475569; background: #16181f; }
             QCheckBox::indicator:checked { background: #7c3aed; border-color: #8b5cf6; }
+            QSlider { background: transparent; }
             QSlider::groove:horizontal { height: 5px; background: #2d3240; border-radius: 2px; }
             QSlider::sub-page:horizontal { background: #7c3aed; border-radius: 2px; }
             QSlider::handle:horizontal { background: #f8fafc; width: 13px; height: 13px; margin: -4px 0; border-radius: 6px; }
-            QProgressBar { background-color: #0f1117; border: 1px solid #2d3240; border-radius: 4px; height: 8px; text-align: center; }
+            QProgressBar { background-color: #0f1117; border: 1px solid #2d3240; border-radius: 4px; height: 8px; }
             QProgressBar::chunk { background: qlineargradient(x1:0, y1:0, x2:1, y2:0, stop:0 #10b981, stop:0.75 #eab308, stop:1 #ef4444); border-radius: 3px; }
+            QScrollBar:vertical { background: #16181f; width: 8px; border-radius: 4px; }
+            QScrollBar::handle:vertical { background: #334155; border-radius: 4px; min-height: 24px; }
+            QScrollBar::handle:vertical:hover { background: #7c3aed; }
+            QScrollBar::add-line:vertical, QScrollBar::sub-line:vertical { height: 0px; }
         )");
-
-        QVBoxLayout* mainLayout = new QVBoxLayout(this);
-        mainLayout->setContentsMargins(10, 10, 10, 10);
-        mainLayout->setSpacing(10);
+            QVBoxLayout* rootLayout = new QVBoxLayout(this);
+        rootLayout->setContentsMargins(8, 8, 8, 8);
+        rootLayout->setSpacing(8);
 
         // --- ВЕРХНЯЯ ПАНЕЛЬ ---
         QHBoxLayout* topBar = new QHBoxLayout();
         topBar->setSpacing(8);
 
         QLabel* titleLbl = new QLabel("🎙️ VOCAL STUDIO");
-        titleLbl->setStyleSheet("font-weight: 800; font-size: 14px; color: #f8fafc; letter-spacing: 0.6px;");
+        titleLbl->setStyleSheet("background: transparent; font-weight: 800; font-size: 13px; color: #f8fafc; letter-spacing: 0.5px;");
         topBar->addWidget(titleLbl);
 
         presetCombo = new QComboBox();
-        presetCombo->setMinimumWidth(220);
+        presetCombo->setMinimumWidth(180);
         for (const auto& p : GetAudioPresets()) {
             presetCombo->addItem(QString::fromStdString(p.name), QString::fromStdString(p.id));
         }
@@ -142,13 +145,13 @@ public:
         bypassBtn->setCheckable(true);
         topBar->addWidget(bypassBtn);
 
-        mainLayout->addLayout(topBar);
+        rootLayout->addLayout(topBar);
 
-        // --- ЖИВОЙ ИНДИКАТОР СИГНАЛА (VU-МЕТР) ---
+        // --- ЖИВОЙ ИНДИКАТОР СИГНАЛА ---
         QFrame* meterFrame = new QFrame();
         meterFrame->setObjectName("Card");
         QHBoxLayout* meterLay = new QHBoxLayout(meterFrame);
-        meterLay->setContentsMargins(10, 6, 10, 6);
+        meterLay->setContentsMargins(12, 8, 12, 8);
         meterLay->setSpacing(10);
 
         meterLay->addWidget(new QLabel("Вход:"));
@@ -163,8 +166,20 @@ public:
         meterOut->setTextVisible(false);
         meterLay->addWidget(meterOut, 1);
 
-        mainLayout->addWidget(meterFrame);
-                // --- СЕТКА МОДУЛЕЙ 2x2 ---
+        rootLayout->addWidget(meterFrame);
+
+        // --- ОБЛАСТЬ ПРОКРУТКИ ---
+        QScrollArea* scrollArea = new QScrollArea();
+        scrollArea->setWidgetResizable(true);
+        scrollArea->setHorizontalScrollBarPolicy(Qt::ScrollBarAlwaysOff);
+
+        QWidget* scrollBody = new QWidget();
+        scrollBody->setObjectName("ScrollBody");
+        QVBoxLayout* mainLayout = new QVBoxLayout(scrollBody);
+        mainLayout->setContentsMargins(0, 0, 6, 0);
+        mainLayout->setSpacing(10);
+
+        // --- СЕТКА МОДУЛЕЙ 2x2 ---
         QGridLayout* grid = new QGridLayout();
         grid->setSpacing(10);
 
@@ -173,10 +188,9 @@ public:
             card->setObjectName("Card");
             outLay = new QVBoxLayout(card);
             outLay->setContentsMargins(14, 12, 14, 14);
-            outLay->setSpacing(9);
+            outLay->setSpacing(8);
             QLabel* lbl = new QLabel(title);
             lbl->setObjectName("CardTitle");
-            lbl->setStyleSheet("margin-bottom: 4px; font-weight: 700; font-size: 12px; color: #a78bfa;");
             outLay->addWidget(lbl);
             return card;
         };
@@ -188,19 +202,19 @@ public:
             r.decimals = dec;
 
             QHBoxLayout* row = new QHBoxLayout();
-            row->setSpacing(10);
+            row->setSpacing(8);
             row->setContentsMargins(0, 0, 0, 4);
             QLabel* nameLbl = new QLabel(label);
-            nameLbl->setMinimumWidth(130);
-            nameLbl->setStyleSheet("color: #94a3b8;");
+            nameLbl->setMinimumWidth(118);
+            nameLbl->setStyleSheet("background: transparent; color: #94a3b8;");
 
             r.slider = new QSlider(Qt::Horizontal);
             r.slider->setRange((int)std::round(minV * r.scale), (int)std::round(maxV * r.scale));
 
             r.valLabel = new QLabel();
-            r.valLabel->setMinimumWidth(56);
+            r.valLabel->setMinimumWidth(52);
             r.valLabel->setAlignment(Qt::AlignRight | Qt::AlignVCenter);
-            r.valLabel->setStyleSheet("font-weight: 600; color: #e2e8f0;");
+            r.valLabel->setStyleSheet("background: transparent; font-weight: 600; color: #e2e8f0;");
 
             connect(r.slider, &QSlider::valueChanged, [this, r]() mutable {
                 r.updateText(r.getValue());
@@ -213,7 +227,7 @@ public:
             lay->addLayout(row);
             return r;
         };
-            
+
         auto bindCheck = [this](QCheckBox* cb) {
             connect(cb, &QCheckBox::toggled, [this](bool) {
                 if (!isSyncing) onUserChangedControl();
@@ -261,7 +275,7 @@ public:
         revMix = addSliderRow(c4, "Подмешивание", 0, 50, 1, 0, "%");
         QHBoxLayout* revTypeRow = new QHBoxLayout();
         QLabel* rtLbl = new QLabel("Тип зала:");
-        rtLbl->setStyleSheet("color: #94a3b8;");
+        rtLbl->setStyleSheet("background: transparent; color: #94a3b8;");
         revTypeCombo = new QComboBox();
         revTypeCombo->addItem("Теплая комната (Room)", 0);
         revTypeCombo->addItem("Студийный плейт (Plate)", 1);
@@ -275,8 +289,9 @@ public:
         c4->addStretch();
 
         mainLayout->addLayout(grid);
-
-        // --- СОБЫТИЯ ВЕРХНЕЙ ПАНЕЛИ ---
+        scrollArea->setWidget(scrollBody);
+        rootLayout->addWidget(scrollArea, 1);
+                // --- СОБЫТИЯ ВЕРХНЕЙ ПАНЕЛИ ---
         connect(presetCombo, QOverload<int>::of(&QComboBox::currentIndexChanged), [this](int idx) {
             if (isSyncing) return;
             QString id = presetCombo->itemData(idx).toString();
@@ -365,7 +380,7 @@ public:
         saveToObsSettings("custom");
     }
 
-        void loadFromObsSettings() {
+    void loadFromObsSettings() {
         obs_data_t* s = obs_source_get_settings(filterSource);
         if (!s) return;
         isSyncing = true;
