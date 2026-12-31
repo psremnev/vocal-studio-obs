@@ -1,5 +1,5 @@
 cmake_minimum_required(VERSION 3.22)
-project(stream-studio-obs VERSION 1.1.0)
+project(vocal-studio-obs VERSION 1.0.0)
 
 set(CMAKE_CXX_STANDARD 17)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
@@ -36,6 +36,7 @@ if(WIN32)
     target_compile_definitions(${PROJECT_NAME} PRIVATE UNICODE _UNICODE _CRT_SECURE_NO_WARNINGS)
     set_target_properties(${PROJECT_NAME} PROPERTIES
         PREFIX ""
-        OUTPUT_NAME "stream-studio-obs"
+        OUTPUT_NAME "vocal-studio-obs"
     )
 endif()
+
