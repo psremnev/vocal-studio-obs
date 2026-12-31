@@ -1,0 +1,155 @@
+uniform float4x4 ViewProj;
+uniform texture2d image;
+
+uniform float2 resolution;
+uniform float4 crop;          // x=left, y=right, z=top, w=bottom (0..0.45)
+uniform float zoom;           // 1.0 .. 2.5
+uniform float roundness;      // 0.0 .. 1.0
+uniform float border_width;   // в пикселях
+uniform float4 border_color;  // RGBA
+
+uniform float exposure;
+uniform float contrast;
+uniform float shadows;
+uniform float temperature;
+uniform float tint;
+uniform float vibrance;
+uniform float monochrome;
+uniform float skin_smooth;
+uniform float sharpen;
+uniform float bg_blur;
+uniform float vignette;
+uniform float teal_orange;
+uniform bool bypass;
+
+sampler_state textureSampler {
+    Filter    = Linear;
+    AddressU  = Clamp;
+    AddressV  = Clamp;
+};
+
+struct VertData {
+    float4 pos : POSITION;
+    float2 uv  : TEXCOORD0;
+};
+
+VertData VSDefault(VertData v_in) {
+    VertData vert_out;
+    vert_out.pos = mul(float4(v_in.pos.xyz, 1.0), ViewProj);
+    vert_out.uv  = v_in.uv;
+    return vert_out;
+}
+
+float sdRoundedBox(float2 p, float2 b, float r) {
+    float2 q = abs(p) - b + r;
+    return min(max(q.x, q.y), 0.0) + length(max(q, 0.0)) - r;
+}
+
+float4 PSMain(VertData v_in) : TARGET {
+    float2 uv = v_in.uv;
+
+    // 1. Применяем кадрирование (Crop) и цифровой зум (Zoom)
+    float2 cropMin = float2(crop.x, crop.z);
+    float2 cropMax = float2(1.0 - crop.y, 1.0 - crop.w);
+    float2 mappedUV = lerp(cropMin, cropMax, uv);
+    mappedUV = (mappedUV - 0.5) / max(zoom, 0.5) + 0.5;
+
+    float4 baseCol = image.Sample(textureSampler, mappedUV);
+    if (bypass) {
+        return baseCol;
+    }
+
+    float2 texel = 1.0 / max(resolution, float2(1.0, 1.0));
+    float3 col = baseCol.rgb;
+
+    // 2. Портретное размытие фона (мягкое боке по краям вокруг центра лица)
+    float2 centerDist = (uv - 0.5) * float2(resolution.x / max(resolution.y, 1.0), 1.0);
+    float portraitMask = smoothstep(0.24, 0.62, length(centerDist));
+    float totalBlur = max(skin_smooth * 0.45, bg_blur * portraitMask);
+
+    if (totalBlur > 0.01) {
+        float r = totalBlur * 6.0;
+        float3 blurSum = col;
+        blurSum += image.Sample(textureSampler, mappedUV + float2( r,  0) * texel).rgb;
+        blurSum += image.Sample(textureSampler, mappedUV + float2(-r,  0) * texel).rgb;
+        blurSum += image.Sample(textureSampler, mappedUV + float2( 0,  r) * texel).rgb;
+        blurSum += image.Sample(textureSampler, mappedUV + float2( 0, -r) * texel).rgb;
+        blurSum += image.Sample(textureSampler, mappedUV + float2( r,  r) * 0.7 * texel).rgb;
+        blurSum += image.Sample(textureSampler, mappedUV + float2(-r,  r) * 0.7 * texel).rgb;
+        blurSum += image.Sample(textureSampler, mappedUV + float2( r, -r) * 0.7 * texel).rgb;
+        blurSum += image.Sample(textureSampler, mappedUV + float2(-r, -r) * 0.7 * texel).rgb;
+        float3 blurred = blurSum / 9.0;
+
+        // Для кожи смешиваем деликатно (сохраняя контуры глаз/волос), для фона — сильнее
+        float diff = length(col - blurred);
+        float edgeKeep = saturate(1.0 - diff * 6.5);
+        float blend = lerp(skin_smooth * 0.65 * edgeKeep, bg_blur * 0.9, portraitMask);
+        col = lerp(col, blurred, saturate(blend));
+    }
+
+    // 3. Резкость (Sharpen)
+    if (sharpen > 0.01) {
+        float3 n = image.Sample(textureSampler, mappedUV + float2(0, -1) * texel).rgb;
+        float3 s = image.Sample(textureSampler, mappedUV + float2(0,  1) * texel).rgb;
+        float3 e = image.Sample(textureSampler, mappedUV + float2(1,  0) * texel).rgb;
+        float3 w = image.Sample(textureSampler, mappedUV + float2(-1, 0) * texel).rgb;
+        float3 highPass = col * 4.0 - (n + s + e + w);
+        col += highPass * (sharpen * 0.45);
+    }
+
+    // 4. Свет и экспозиция
+    col *= pow(2.0, exposure);
+    float luma = dot(col, float3(0.299, 0.587, 0.114));
+    col += shadows * (1.0 - luma) * 0.35;
+    col = (col - 0.5) * contrast + 0.5;
+
+    // 5. Баланс белого (Температура и Оттенок)
+    col.r += temperature * 0.12;
+    col.b -= temperature * 0.12;
+    col.g += tint * 0.08;
+
+    // 6. Кино-тонирование (Teal & Orange)
+    if (teal_orange > 0.01) {
+        float3 teal = float3(0.0, 0.55, 0.65);
+        float3 orange = float3(1.0, 0.52, 0.15);
+        float lumNow = saturate(dot(col, float3(0.299, 0.587, 0.114)));
+        float3 grade = lerp(teal, orange, lumNow);
+        col = lerp(col, col * grade * 1.45, teal_orange * 0.45);
+    }
+
+    // 7. Насыщенность и Ч/Б
+    float gray = dot(col, float3(0.299, 0.587, 0.114));
+    col = lerp(float3(gray, gray, gray), col, vibrance);
+    col = lerp(col, float3(gray, gray, gray), monochrome);
+
+    // 8. Виньетка
+    if (vignette > 0.01) {
+        float vig = smoothstep(0.35, 0.95, length(uv - 0.5) * 1.45);
+        col *= (1.0 - vig * vignette * 0.65);
+    }
+
+    col = saturate(col);
+
+    // 9. Скругление углов (вплоть до круга) и цветная обводка
+    float2 halfSize = resolution * 0.5;
+    float2 p = (uv - 0.5) * resolution;
+    float maxRadius = min(halfSize.x, halfSize.y);
+    float radius = roundness * maxRadius;
+
+    float dist = sdRoundedBox(p, halfSize, radius);
+    float alphaMask = 1.0 - smoothstep(-1.2, 0.5, dist);
+
+    if (border_width > 0.1) {
+        float innerEdge = smoothstep(-border_width - 1.0, -border_width + 0.5, dist);
+        col = lerp(col, border_color.rgb, innerEdge * border_color.a);
+    }
+
+    return float4(col, baseCol.a * alphaMask);
+}
+
+technique Draw {
+    pass {
+        vertex_shader = VSDefault(v_in);
+        pixel_shader  = PSMain(v_in);
+    }
+}
