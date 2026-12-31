@@ -91,7 +91,7 @@ jobs:
       - name: Configure & Build Plugin
         shell: pwsh
         run: |
-          cmake -B build -G "Visual Studio 17 2022" -A x64 `
+          cmake -B build -A x64 `
             -DCMAKE_PREFIX_PATH="$PWD/deps/sdk" `
             -DOBS_INCLUDE_DIR="$PWD/deps/obs-lib/include" `
             -DOBS_LIB_DIR="$PWD/deps/obs-lib/lib"
