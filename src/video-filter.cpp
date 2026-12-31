@@ -3,7 +3,7 @@
 #include "video-presets.hpp"
 #include "plugin-helpers.hpp"
 
-#include <array>
+#include <vector>
 #include <string>
 #include <cmath>
 #include <algorithm>
@@ -12,15 +12,14 @@ struct CamMasterData {
     obs_source_t* context = nullptr;
     gs_effect_t* effect = nullptr;
 
-    std::array<obs_hotkey_id, 6> slot_hotkeys{};
-    std::array<CameraSlot, 6> slots;
+    std::vector<obs_hotkey_id> slot_hotkeys;
+    std::vector<CameraSlot> slots;
     int active_slot = 0;
 
     bool is_applying = false;
     bool compare_original = false;
     std::string preset_id = "stream_natural";
 
-    // Текущие и целевые параметры для плавной анимации
     float cur_pos_x = 1480.0f, target_pos_x = 1480.0f;
     float cur_pos_y = 760.0f,  target_pos_y = 760.0f;
     float cur_scale = 22.0f,   target_scale = 22.0f;
@@ -32,7 +31,6 @@ struct CamMasterData {
     uint32_t border_color = 0xFF7C3AED;
     bool animate_move = true;
 
-    // Параметры цветокоррекции
     bool light_en = true;
     float exposure = 0.05f, contrast = 1.06f, shadows = 0.05f;
     bool color_en = true;
@@ -79,7 +77,7 @@ static void apply_video_preset_to_settings(obs_data_t* settings, const VideoPres
 }
 
 static void save_slots_to_settings(obs_data_t* settings, const CamMasterData* f) {
-    for (int i = 0; i < 6; ++i) {
+    for (size_t i = 0; i < f->slots.size(); ++i) {
         std::string prefix = "slot_" + std::to_string(i) + "_";
         const CameraSlot& s = f->slots.at(i);
         obs_data_set_double(settings, (prefix + "x").c_str(), s.pos_x);
@@ -98,7 +96,7 @@ static void save_slots_to_settings(obs_data_t* settings, const CamMasterData* f)
 }
 
 static void activate_slot(CamMasterData* f, int idx, obs_data_t* settings = nullptr) {
-    if (idx < 0 || idx >= 6) return;
+    if (idx < 0 || idx >= (int)f->slots.size()) return;
     f->active_slot = idx;
     const CameraSlot& s = f->slots.at(idx);
 
@@ -218,6 +216,7 @@ static void cammaster_update(void* data, obs_data_t* settings) {
 static void* cammaster_create(obs_data_t* settings, obs_source_t* source) {
     auto* f = new CamMasterData();
     f->context = source;
+    f->slot_hotkeys.resize(6, OBS_INVALID_HOTKEY_ID);
 
     obs_enter_graphics();
     char* effect_path = obs_module_file("effects/cammaster.effect");
@@ -225,14 +224,16 @@ static void* cammaster_create(obs_data_t* settings, obs_source_t* source) {
     bfree(effect_path);
     obs_leave_graphics();
 
-    f->slots.at(0) = {"Слот 1: Игра (Круг в углу)", 1500.0f, 760.0f, 22.0f, 15.0f, 15.0f, 0.0f, 0.0f, 115.0f, 100.0f, 4.0f, 0xFF7C3AED, "stream_natural"};
-    f->slots.at(1) = {"Слот 2: Общение (Крупное окно)", 360.0f, 140.0f, 62.0f, 0.0f, 0.0f, 0.0f, 0.0f, 100.0f, 18.0f, 3.0f, 0xFF3B82F6, "cinematic_teal"};
-    f->slots.at(2) = {"Слот 3: Крупный план (Зум)", 460.0f, 180.0f, 52.0f, 10.0f, 10.0f, 5.0f, 5.0f, 145.0f, 25.0f, 3.0f, 0xFF10B981, "studio_portrait"};
-    f->slots.at(3) = {"Слот 4: Свободный 1", 40.0f, 40.0f, 25.0f, 0.0f, 0.0f, 0.0f, 0.0f, 100.0f, 20.0f, 3.0f, 0xFFF59E0B, "stream_natural"};
-    f->slots.at(4) = {"Слот 5: Свободный 2", 1400.0f, 40.0f, 25.0f, 0.0f, 0.0f, 0.0f, 0.0f, 100.0f, 20.0f, 3.0f, 0xFFEC4899, "warm_cozy"};
-    f->slots.at(5) = {"Слот 6: На весь экран", 0.0f, 0.0f, 100.0f, 0.0f, 0.0f, 0.0f, 0.0f, 100.0f, 0.0f, 0.0f, 0xFFFFFFFF, "stream_natural"};
+    f->slots = {
+        {"Слот 1: Игра (Круг в углу)", 1500.0f, 760.0f, 22.0f, 15.0f, 15.0f, 0.0f, 0.0f, 115.0f, 100.0f, 4.0f, 0xFF7C3AED, "stream_natural"},
+        {"Слот 2: Общение (Крупное окно)", 360.0f, 140.0f, 62.0f, 0.0f, 0.0f, 0.0f, 0.0f, 100.0f, 18.0f, 3.0f, 0xFF3B82F6, "cinematic_teal"},
+        {"Слот 3: Крупный план (Зум)", 460.0f, 180.0f, 52.0f, 10.0f, 10.0f, 5.0f, 5.0f, 145.0f, 25.0f, 3.0f, 0xFF10B981, "studio_portrait"},
+        {"Слот 4: Свободный 1", 40.0f, 40.0f, 25.0f, 0.0f, 0.0f, 0.0f, 0.0f, 100.0f, 20.0f, 3.0f, 0xFFF59E0B, "stream_natural"},
+        {"Слот 5: Свободный 2", 1400.0f, 40.0f, 25.0f, 0.0f, 0.0f, 0.0f, 0.0f, 100.0f, 20.0f, 3.0f, 0xFFEC4899, "warm_cozy"},
+        {"Слот 6: На весь экран", 0.0f, 0.0f, 100.0f, 0.0f, 0.0f, 0.0f, 0.0f, 100.0f, 0.0f, 0.0f, 0xFFFFFFFF, "stream_natural"}
+    };
 
-    for (int i = 0; i < 6; ++i) {
+    for (size_t i = 0; i < 6; ++i) {
         std::string prefix = "slot_" + std::to_string(i) + "_";
         if (obs_data_has_user_value(settings, (prefix + "x").c_str())) {
             f->slots.at(i).pos_x = (float)obs_data_get_double(settings, (prefix + "x").c_str());
@@ -256,10 +257,10 @@ static void* cammaster_create(obs_data_t* settings, obs_source_t* source) {
             [](void* data, obs_hotkey_id id, obs_hotkey_t*, bool pressed) {
                 if (!pressed) return;
                 auto* cam = static_cast<CamMasterData*>(data);
-                for (int k = 0; k < 6; ++k) {
+                for (size_t k = 0; k < 6; ++k) {
                     if (cam->slot_hotkeys.at(k) == id) {
                         obs_data_t* st = obs_source_get_settings(cam->context);
-                        activate_slot(cam, k, st);
+                        activate_slot(cam, (int)k, st);
                         obs_data_release(st);
                         break;
                     }
