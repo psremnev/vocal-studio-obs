@@ -4,6 +4,9 @@ on:
   workflow_dispatch:
   release:
     types: [published]
+
+permissions:
+  contents: write
     
 env:
   OBS_VERSION: "30.2.3"
