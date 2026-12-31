@@ -432,3 +432,96 @@ static obs_properties_t* cammaster_properties(void* data) {
 
     return props;
 }
+static void cammaster_video_tick(void* data, float seconds) {
+    auto* f = static_cast<CamMasterData*>(data);
+    float speed = f->animate_move ? std::clamp(seconds * 12.0f, 0.0f, 1.0f) : 1.0f;
+
+    f->cur_pos_x += (f->target_pos_x - f->cur_pos_x) * speed;
+    f->cur_pos_y += (f->target_pos_y - f->cur_pos_y) * speed;
+    f->cur_scale += (f->target_scale - f->cur_scale) * speed;
+    f->cur_zoom  += (f->target_zoom  - f->cur_zoom)  * speed;
+    f->cur_round += (f->target_round - f->cur_round) * speed;
+    f->cur_border += (f->target_border - f->cur_border) * speed;
+
+    obs_sceneitem_t* item = find_parent_sceneitem(f->context);
+    if (item) {
+        struct vec2 pos = { f->cur_pos_x, f->cur_pos_y };
+        struct vec2 scale = { f->cur_scale / 100.0f, f->cur_scale / 100.0f };
+        obs_sceneitem_set_pos(item, &pos);
+        obs_sceneitem_set_scale(item, &scale);
+    }
+}
+
+static void cammaster_video_render(void* data, gs_effect_t*) {
+    auto* f = static_cast<CamMasterData*>(data);
+    obs_source_t* target = obs_filter_get_target(f->context);
+    if (!target || !f->effect) {
+        obs_source_skip_video_filter(f->context);
+        return;
+    }
+
+    uint32_t width = obs_source_get_base_width(target);
+    uint32_t height = obs_source_get_base_height(target);
+    if (width == 0 || height == 0) {
+        obs_source_skip_video_filter(f->context);
+        return;
+    }
+
+    if (!obs_source_process_filter_begin(f->context, GS_RGBA, OBS_ALLOW_DIRECT_RENDERING)) {
+        return;
+    }
+
+    struct vec2 res = { (float)width, (float)height };
+    struct vec4 crop_vec = {
+        f->crop_left / 100.0f,
+        f->crop_right / 100.0f,
+        f->crop_top / 100.0f,
+        f->crop_bottom / 100.0f
+    };
+
+    struct vec4 b_col;
+    vec4_from_rgba(&b_col, f->border_color);
+
+    gs_effect_set_vec2(gs_effect_get_param_by_name(f->effect, "resolution"), &res);
+    gs_effect_set_vec4(gs_effect_get_param_by_name(f->effect, "crop"), &crop_vec);
+    gs_effect_set_float(gs_effect_get_param_by_name(f->effect, "zoom"), f->cur_zoom / 100.0f);
+    gs_effect_set_float(gs_effect_get_param_by_name(f->effect, "roundness"), f->cur_round / 100.0f);
+    gs_effect_set_float(gs_effect_get_param_by_name(f->effect, "border_width"), f->cur_border);
+    gs_effect_set_vec4(gs_effect_get_param_by_name(f->effect, "border_color"), &b_col);
+
+    gs_effect_set_float(gs_effect_get_param_by_name(f->effect, "exposure"), f->light_en ? f->exposure : 0.0f);
+    gs_effect_set_float(gs_effect_get_param_by_name(f->effect, "contrast"), f->light_en ? f->contrast : 1.0f);
+    gs_effect_set_float(gs_effect_get_param_by_name(f->effect, "shadows"), f->light_en ? f->shadows : 0.0f);
+
+    gs_effect_set_float(gs_effect_get_param_by_name(f->effect, "temperature"), f->color_en ? f->temperature : 0.0f);
+    gs_effect_set_float(gs_effect_get_param_by_name(f->effect, "tint"), f->color_en ? f->tint : 0.0f);
+    gs_effect_set_float(gs_effect_get_param_by_name(f->effect, "vibrance"), f->color_en ? f->vibrance : 1.0f);
+    gs_effect_set_float(gs_effect_get_param_by_name(f->effect, "monochrome"), f->color_en ? f->monochrome : 0.0f);
+
+    gs_effect_set_float(gs_effect_get_param_by_name(f->effect, "skin_smooth"), f->portrait_en ? f->skin_smooth : 0.0f);
+    gs_effect_set_float(gs_effect_get_param_by_name(f->effect, "sharpen"), f->portrait_en ? f->sharpen : 0.0f);
+    gs_effect_set_float(gs_effect_get_param_by_name(f->effect, "bg_blur"), f->portrait_en ? f->bg_blur : 0.0f);
+
+    gs_effect_set_float(gs_effect_get_param_by_name(f->effect, "vignette"), f->cinema_en ? f->vignette : 0.0f);
+    gs_effect_set_float(gs_effect_get_param_by_name(f->effect, "teal_orange"), f->cinema_en ? f->teal_orange : 0.0f);
+    gs_effect_set_bool(gs_effect_get_param_by_name(f->effect, "bypass"), f->compare_original);
+
+    obs_source_process_filter_end(f->context, f->effect, width, height);
+}
+
+void register_cammaster_filter() {
+    struct obs_source_info info = {};
+    info.id = "stream_studio_cammaster";
+    info.type = OBS_SOURCE_TYPE_FILTER;
+    info.output_flags = OBS_SOURCE_VIDEO;
+    info.get_name = cammaster_get_name;
+    info.create = cammaster_create;
+    info.destroy = cammaster_destroy;
+    info.get_defaults = cammaster_defaults;
+    info.get_properties = cammaster_properties;
+    info.update = cammaster_update;
+    info.video_tick = cammaster_video_tick;
+    info.video_render = cammaster_video_render;
+
+    obs_register_source(&info);
+}
