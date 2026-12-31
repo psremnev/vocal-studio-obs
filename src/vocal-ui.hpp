@@ -142,12 +142,6 @@ public:
         bypassBtn->setCheckable(true);
         topBar->addWidget(bypassBtn);
 
-        QPushButton* hkBtn = new QPushButton("⌨️");
-        hkBtn->setToolTip("Настроить горячие клавиши в OBS");
-        hkBtn->setFixedWidth(34);
-        connect(hkBtn, &QPushButton::clicked, []() { OpenOBSHotkeysSettings(); });
-        topBar->addWidget(hkBtn);
-
         mainLayout->addLayout(topBar);
 
         // --- ЖИВОЙ ИНДИКАТОР СИГНАЛА (VU-МЕТР) ---
