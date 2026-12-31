@@ -90,10 +90,10 @@ public:
     VocalStudioWidget(obs_source_t* source, std::atomic<float>* pIn, std::atomic<float>* pOut, QWidget* parent = nullptr)
         : QWidget(parent), filterSource(source), peakInPtr(pIn), peakOutPtr(pOut) {
 
-        setMinimumSize(620, 420);
+        setMinimumSize(540, 420);
         setStyleSheet(R"(
             VocalStudioWidget, QScrollArea, QWidget#ScrollBody { background-color: #16181f; border: none; }
-            QLabel, QCheckBox { background: transparent; color: #e2e8f0; font-family: 'Segoe UI', sans-serif; font-size: 12px; }
+            QLabel { background: transparent; color: #e2e8f0; font-family: 'Segoe UI', sans-serif; font-size: 12px; }
             QFrame#Card { background-color: #1e212b; border: 1px solid #2d3240; border-radius: 10px; }
             QLabel#CardTitle { background: transparent; font-weight: 700; font-size: 12px; color: #a78bfa; text-transform: uppercase; letter-spacing: 0.5px; padding-bottom: 4px; }
             QComboBox { background-color: #252936; border: 1px solid #3b4254; border-radius: 6px; padding: 5px 10px; color: #f8fafc; font-weight: 600; font-size: 12px; }
@@ -103,8 +103,9 @@ public:
             QPushButton:hover { background-color: #2f3545; border-color: #7c3aed; }
             QPushButton#ActiveBtn { background-color: #7c3aed; border-color: #8b5cf6; color: #ffffff; }
             QPushButton#BypassActive { background-color: #dc2626; border-color: #ef4444; color: #ffffff; }
-            QCheckBox { spacing: 8px; font-weight: 600; color: #f1f5f9; padding: 3px 0px; }
-            QCheckBox::indicator { width: 16px; height: 16px; border-radius: 4px; border: 1px solid #475569; background: #16181f; }
+            QCheckBox { background-color: #16181f; border: 1px solid #262a36; border-radius: 7px; padding: 6px 10px; spacing: 8px; font-weight: 600; color: #f1f5f9; font-family: 'Segoe UI', sans-serif; font-size: 12px; }
+            QCheckBox:hover { border-color: #3b4254; }
+            QCheckBox::indicator { width: 15px; height: 15px; border-radius: 4px; border: 1px solid #475569; background: #1e212b; }
             QCheckBox::indicator:checked { background: #7c3aed; border-color: #8b5cf6; }
             QSlider { background: transparent; }
             QSlider::groove:horizontal { height: 5px; background: #2d3240; border-radius: 2px; }
@@ -112,14 +113,28 @@ public:
             QSlider::handle:horizontal { background: #f8fafc; width: 13px; height: 13px; margin: -4px 0; border-radius: 6px; }
             QProgressBar { background-color: #0f1117; border: 1px solid #2d3240; border-radius: 4px; height: 8px; }
             QProgressBar::chunk { background: qlineargradient(x1:0, y1:0, x2:1, y2:0, stop:0 #10b981, stop:0.75 #eab308, stop:1 #ef4444); border-radius: 3px; }
-            QScrollBar:vertical { background: #16181f; width: 8px; border-radius: 4px; }
-            QScrollBar::handle:vertical { background: #334155; border-radius: 4px; min-height: 24px; }
-            QScrollBar::handle:vertical:hover { background: #7c3aed; }
-            QScrollBar::add-line:vertical, QScrollBar::sub-line:vertical { height: 0px; }
+            QScrollBar:vertical, QScrollBar:horizontal { background: #16181f; width: 8px; height: 8px; border-radius: 4px; }
+            QScrollBar::handle:vertical, QScrollBar::handle:horizontal { background: #334155; border-radius: 4px; min-height: 24px; min-width: 24px; }
+            QScrollBar::handle:vertical:hover, QScrollBar::handle:horizontal:hover { background: #7c3aed; }
+            QScrollBar::add-line:vertical, QScrollBar::sub-line:vertical, QScrollBar::add-line:horizontal, QScrollBar::sub-line:horizontal { width: 0px; height: 0px; }
         )");
-            QVBoxLayout* rootLayout = new QVBoxLayout(this);
-        rootLayout->setContentsMargins(8, 8, 8, 8);
-        rootLayout->setSpacing(8);
+            
+        QVBoxLayout* rootLayout = new QVBoxLayout(this);
+        rootLayout->setContentsMargins(6, 6, 6, 6);
+        rootLayout->setSpacing(0);
+
+        // --- ОБЛАСТЬ ПРОКРУТКИ (включая шапку и карточки) ---
+        QScrollArea* scrollArea = new QScrollArea();
+        scrollArea->setWidgetResizable(true);
+        scrollArea->setHorizontalScrollBarPolicy(Qt::ScrollBarAsNeeded);
+        scrollArea->setVerticalScrollBarPolicy(Qt::ScrollBarAsNeeded);
+
+        QWidget* scrollBody = new QWidget();
+        scrollBody->setObjectName("ScrollBody");
+        scrollBody->setMinimumWidth(640);
+        QVBoxLayout* mainLayout = new QVBoxLayout(scrollBody);
+        mainLayout->setContentsMargins(4, 4, 8, 8);
+        mainLayout->setSpacing(10);
 
         // --- ВЕРХНЯЯ ПАНЕЛЬ ---
         QHBoxLayout* topBar = new QHBoxLayout();
@@ -130,7 +145,7 @@ public:
         topBar->addWidget(titleLbl);
 
         presetCombo = new QComboBox();
-        presetCombo->setMinimumWidth(180);
+        presetCombo->setMinimumWidth(190);
         for (const auto& p : GetAudioPresets()) {
             presetCombo->addItem(QString::fromStdString(p.name), QString::fromStdString(p.id));
         }
@@ -145,7 +160,7 @@ public:
         bypassBtn->setCheckable(true);
         topBar->addWidget(bypassBtn);
 
-        rootLayout->addLayout(topBar);
+        mainLayout->addLayout(topBar);
 
         // --- ЖИВОЙ ИНДИКАТОР СИГНАЛА ---
         QFrame* meterFrame = new QFrame();
@@ -166,18 +181,7 @@ public:
         meterOut->setTextVisible(false);
         meterLay->addWidget(meterOut, 1);
 
-        rootLayout->addWidget(meterFrame);
-
-        // --- ОБЛАСТЬ ПРОКРУТКИ ---
-        QScrollArea* scrollArea = new QScrollArea();
-        scrollArea->setWidgetResizable(true);
-        scrollArea->setHorizontalScrollBarPolicy(Qt::ScrollBarAlwaysOff);
-
-        QWidget* scrollBody = new QWidget();
-        scrollBody->setObjectName("ScrollBody");
-        QVBoxLayout* mainLayout = new QVBoxLayout(scrollBody);
-        mainLayout->setContentsMargins(0, 0, 6, 0);
-        mainLayout->setSpacing(10);
+        mainLayout->addWidget(meterFrame);
 
         // --- СЕТКА МОДУЛЕЙ 2x2 ---
         QGridLayout* grid = new QGridLayout();
