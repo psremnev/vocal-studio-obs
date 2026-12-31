@@ -4,16 +4,12 @@ OBS_DECLARE_MODULE()
 OBS_MODULE_USE_DEFAULT_LOCALE("stream-studio-obs", "ru-RU")
 
 extern void register_vocalmaster_filter();
-extern void register_cammaster_filter();
 
 bool obs_module_load(void)
 {
-    blog(LOG_INFO, "[stream-studio-obs] Загрузка плагина v1.0.0...");
-
+    blog(LOG_INFO, "[stream-studio-obs] Загрузка Vocal Studio v1.1.0...");
     register_vocalmaster_filter();
-    register_cammaster_filter();
-
-    blog(LOG_INFO, "[stream-studio-obs] Модули VocalMaster Pro (Звук) и CamMaster Pro (Камера) успешно зарегистрированы.");
+    blog(LOG_INFO, "[stream-studio-obs] Модуль Vocal Studio успешно зарегистрирован.");
     return true;
 }
 
