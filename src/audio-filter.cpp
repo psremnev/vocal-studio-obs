@@ -1,21 +1,25 @@
 #include <obs-module.h>
 #include "audio-presets.hpp"
 #include "dsp-engine.hpp"
-#include "plugin-helpers.hpp"
+#include "vocal-ui.hpp"
 
-#include <array>
+#include <vector>
 #include <string>
+#include <atomic>
+#include <cmath>
+#include <algorithm>
 
 struct VocalMasterData {
     obs_source_t* context = nullptr;
     uint32_t sample_rate = 48000;
     size_t channels = 2;
-    std::array<VocalDspChannel, 8> dsp;
+    std::vector<VocalDspChannel> dsp;
+
+    std::atomic<float> peak_in{0.0f};
+    std::atomic<float> peak_out{0.0f};
 
     obs_hotkey_id monitor_hotkey = OBS_INVALID_HOTKEY_ID;
-    bool is_applying_preset = false;
 
-    // Текущие параметры
     std::string preset_id = "stream_podcast";
     bool bypass_all = false;
 
@@ -47,35 +51,6 @@ struct VocalMasterData {
     int reverb_type = 0;
 };
 
-static void apply_preset_to_settings(obs_data_t* settings, const AudioPreset& p) {
-    obs_data_set_bool(settings, "noise_suppress_en", p.noise_suppress_en);
-    obs_data_set_double(settings, "noise_suppress_pct", p.noise_suppress_pct);
-    obs_data_set_bool(settings, "gate_en", p.gate_en);
-    obs_data_set_double(settings, "gate_threshold_db", p.gate_threshold_db);
-    obs_data_set_bool(settings, "hpf_en", p.hpf_en);
-    obs_data_set_double(settings, "hpf_freq_hz", p.hpf_freq_hz);
-
-    obs_data_set_bool(settings, "warmth_en", p.warmth_en);
-    obs_data_set_double(settings, "warmth_pct", p.warmth_pct);
-    obs_data_set_bool(settings, "eq_en", p.eq_en);
-    obs_data_set_double(settings, "eq_bass_db", p.eq_bass_db);
-    obs_data_set_double(settings, "eq_presence_db", p.eq_presence_db);
-    obs_data_set_double(settings, "eq_air_db", p.eq_air_db);
-    obs_data_set_bool(settings, "deesser_en", p.deesser_en);
-    obs_data_set_double(settings, "deesser_pct", p.deesser_pct);
-
-    obs_data_set_bool(settings, "autogain_en", p.autogain_en);
-    obs_data_set_double(settings, "autogain_pct", p.autogain_pct);
-    obs_data_set_bool(settings, "comp_en", p.comp_en);
-    obs_data_set_double(settings, "comp_ratio", p.comp_ratio);
-    obs_data_set_double(settings, "output_gain_db", p.output_gain_db);
-    obs_data_set_bool(settings, "limiter_en", p.limiter_en);
-
-    obs_data_set_bool(settings, "reverb_en", p.reverb_en);
-    obs_data_set_double(settings, "reverb_mix_pct", p.reverb_mix_pct);
-    obs_data_set_int(settings, "reverb_type", p.reverb_type);
-}
-
 static void toggle_source_monitoring(obs_source_t* filter_source) {
     obs_source_t* parent = obs_filter_get_parent(filter_source);
     if (!parent) return;
@@ -95,7 +70,7 @@ static void on_monitor_hotkey(void* data, obs_hotkey_id, obs_hotkey_t*, bool pre
 }
 
 static const char* vocalmaster_get_name(void*) {
-    return "VocalMaster Pro (Голос и Пресеты)";
+    return "Vocal Studio";
 }
 
 static void vocalmaster_update(void* data, obs_data_t* settings) {
@@ -137,20 +112,23 @@ static void vocalmaster_update(void* data, obs_data_t* settings) {
         f->channels = get_audio_channels(aoi->speakers);
     }
 
+    if (f->dsp.size() < 8) {
+        f->dsp.resize(8);
+    }
     for (auto& ch : f->dsp) {
         ch.updateFilters((float)f->sample_rate, f->hpf_freq_hz, f->eq_bass_db,
                          f->eq_presence_db, f->eq_air_db, f->reverb_type);
     }
 }
-
 static void* vocalmaster_create(obs_data_t* settings, obs_source_t* source) {
     auto* f = new VocalMasterData();
     f->context = source;
+    f->dsp.resize(8);
 
     f->monitor_hotkey = obs_hotkey_register_source(
         source,
-        "VocalMaster.ToggleMonitor",
-        "VocalMaster: Вкл/Выкл прослушивание (Мониторинг)",
+        "VocalStudio.ToggleMonitor",
+        "Vocal Studio: Вкл/Выкл прослушивание (Мониторинг)",
         on_monitor_hotkey,
         f
     );
@@ -181,7 +159,7 @@ static void vocalmaster_defaults(obs_data_t* settings) {
 
     obs_data_set_default_bool(settings, "warmth_en", p.warmth_en);
     obs_data_set_default_double(settings, "warmth_pct", p.warmth_pct);
-    obs_data_set_bool(settings, "eq_en", p.eq_en);
+    obs_data_set_default_bool(settings, "eq_en", p.eq_en);
     obs_data_set_default_double(settings, "eq_bass_db", p.eq_bass_db);
     obs_data_set_default_double(settings, "eq_presence_db", p.eq_presence_db);
     obs_data_set_default_double(settings, "eq_air_db", p.eq_air_db);
@@ -200,157 +178,89 @@ static void vocalmaster_defaults(obs_data_t* settings) {
     obs_data_set_default_int(settings, "reverb_type", p.reverb_type);
 }
 
-static bool on_preset_changed(void* data, obs_properties_t*, obs_property_t*, obs_data_t* settings) {
-    auto* f = static_cast<VocalMasterData*>(data);
-    std::string selected = obs_data_get_string(settings, "preset");
-    if (selected == "custom") return false;
-
-    f->is_applying_preset = true;
-    for (const auto& p : GetAudioPresets()) {
-        if (p.id == selected) {
-            apply_preset_to_settings(settings, p);
-            break;
-        }
-    }
-    vocalmaster_update(f, settings);
-    f->is_applying_preset = false;
-    return true;
-}
-
-static bool on_param_modified(void* data, obs_properties_t*, obs_property_t*, obs_data_t* settings) {
-    auto* f = static_cast<VocalMasterData*>(data);
-    if (f->is_applying_preset) return false;
-
-    if (std::string(obs_data_get_string(settings, "preset")) != "custom") {
-        obs_data_set_string(settings, "preset", "custom");
-        return true;
-    }
-    return false;
-}
-
-static bool on_monitor_btn_clicked(obs_properties_t*, obs_property_t*, void* data) {
-    auto* f = static_cast<VocalMasterData*>(data);
-    toggle_source_monitoring(f->context);
-    return true;
-}
-
-static bool on_hotkeys_btn_clicked(obs_properties_t*, obs_property_t*, void*) {
-    OpenOBSHotkeysSettings();
-    return false;
-}
-
 static obs_properties_t* vocalmaster_properties(void* data) {
+    auto* f = static_cast<VocalMasterData*>(data);
     obs_properties_t* props = obs_properties_create();
 
-    // Верхняя панель: Пресет + Мониторинг + Хоткеи
-    obs_property_t* preset_list = obs_properties_add_list(
-        props, "preset", "Пресет обработки",
-        OBS_COMBO_TYPE_LIST, OBS_COMBO_FORMAT_STRING
-    );
-    for (const auto& p : GetAudioPresets()) {
-        obs_property_list_add_string(preset_list, p.name.c_str(), p.id.c_str());
-    }
-    obs_property_list_add_string(preset_list, "Пользовательский (Custom)", "custom");
-    obs_property_set_modified_callback2(preset_list, on_preset_changed, data);
+    // Создаём маркерное поле в OBSPropertiesView и заменяем содержимое контейнера на наш красивый Qt-виджет
+    obs_properties_add_text(props, "vocal_studio_marker", "VocalStudioUI", OBS_TEXT_INFO);
 
-    obs_properties_add_bool(props, "bypass_all", "Байпас (Временно отключить обработку)");
-    obs_properties_add_button(props, "btn_monitor", "🎧 Вкл / Выкл прослушивание в наушниках (Мониторинг)", on_monitor_btn_clicked);
-    obs_properties_add_button(props, "btn_hotkeys", "⌨️ Настроить горячие клавиши в OBS", on_hotkeys_btn_clicked);
+    QTimer::singleShot(30, [f]() {
+        QMainWindow* mainWin = static_cast<QMainWindow*>(obs_frontend_get_main_window());
+        if (!mainWin) return;
 
-    // Блок 1: Чистота и защита от шума
-    obs_properties_t* grp_clean = obs_properties_create();
-    obs_properties_add_bool(grp_clean, "noise_suppress_en", "Включить шумодав");
-    obs_properties_add_float_slider(grp_clean, "noise_suppress_pct", "Подавление шума (%)", 0.0, 100.0, 1.0);
-    obs_properties_add_bool(grp_clean, "gate_en", "Включить порог тишины (Noise Gate)");
-    obs_properties_add_float_slider(grp_clean, "gate_threshold_db", "Порог гейта (дБ)", -80.0, 0.0, 0.5);
-    obs_properties_add_bool(grp_clean, "hpf_en", "Включить срез низкого гула (HPF)");
-    obs_properties_add_float_slider(grp_clean, "hpf_freq_hz", "Частота среза (Гц)", 40.0, 200.0, 1.0);
-    obs_properties_add_group(props, "grp_clean", "1. Чистота и защита от шума", OBS_GROUP_NORMAL, grp_clean);
-
-    // Блок 2: Тембр и характер
-    obs_properties_t* grp_tone = obs_properties_create();
-    obs_properties_add_bool(grp_tone, "warmth_en", "Включить ламповую теплоту (Warmth)");
-    obs_properties_add_float_slider(grp_tone, "warmth_pct", "Насыщение (%)", 0.0, 100.0, 1.0);
-    obs_properties_add_bool(grp_tone, "eq_en", "Включить эквалайзер");
-    obs_properties_add_float_slider(grp_tone, "eq_bass_db", "Бас / Теплота 120 Гц (дБ)", -12.0, 12.0, 0.5);
-    obs_properties_add_float_slider(grp_tone, "eq_presence_db", "Читаемость 3.5 кГц (дБ)", -12.0, 12.0, 0.5);
-    obs_properties_add_float_slider(grp_tone, "eq_air_db", "Воздух / Яркость 10 кГц (дБ)", -12.0, 12.0, 0.5);
-    obs_properties_add_bool(grp_tone, "deesser_en", "Включить Де-эссер (смягчение «С/Ц»)");
-    obs_properties_add_float_slider(grp_tone, "deesser_pct", "Сила де-эссера (%)", 0.0, 100.0, 1.0);
-    obs_properties_add_group(props, "grp_tone", "2. Тембр и характер голоса", OBS_GROUP_NORMAL, grp_tone);
-
-    // Блок 3: Плотность и громкость
-    obs_properties_t* grp_dyn = obs_properties_create();
-    obs_properties_add_bool(grp_dyn, "autogain_en", "Включить авто-уровень (Auto-Gain)");
-    obs_properties_add_float_slider(grp_dyn, "autogain_pct", "Сила выравнивания (%)", 0.0, 100.0, 1.0);
-    obs_properties_add_bool(grp_dyn, "comp_en", "Включить компрессор");
-    obs_properties_add_float_slider(grp_dyn, "comp_ratio", "Степень сжатия (Ratio : 1)", 1.0, 10.0, 0.1);
-    obs_properties_add_float_slider(grp_dyn, "output_gain_db", "Выходная громкость (дБ)", -12.0, 24.0, 0.5);
-    obs_properties_add_bool(grp_dyn, "limiter_en", "Лимитер (Защита от перегруза -1.0 дБ)");
-    obs_properties_add_group(props, "grp_dyn", "3. Плотность и громкость", OBS_GROUP_NORMAL, grp_dyn);
-
-    // Блок 4: Пространство (для вокала)
-    obs_properties_t* grp_space = obs_properties_create();
-    obs_properties_add_bool(grp_space, "reverb_en", "Включить студийный реверб");
-    obs_properties_add_float_slider(grp_space, "reverb_mix_pct", "Подмешивание (Mix %)", 0.0, 50.0, 1.0);
-    obs_property_t* rev_type = obs_properties_add_list(
-        grp_space, "reverb_type", "Тип пространства",
-        OBS_COMBO_TYPE_LIST, OBS_COMBO_FORMAT_INT
-    );
-    obs_property_list_add_int(rev_type, "Теплая комната (Room)", 0);
-    obs_property_list_add_int(rev_type, "Студийный плейт (Plate)", 1);
-    obs_property_list_add_int(rev_type, "Концертный зал (Hall)", 2);
-    obs_properties_add_group(props, "grp_space", "4. Пространство (Для вокала)", OBS_GROUP_NORMAL, grp_space);
-
-    // Подписываем все параметры на автопереключение пресета в Custom при ручной правке
-    const char* tracked_props[] = {
-        "noise_suppress_en", "noise_suppress_pct", "gate_en", "gate_threshold_db",
-        "hpf_en", "hpf_freq_hz", "warmth_en", "warmth_pct", "eq_en",
-        "eq_bass_db", "eq_presence_db", "eq_air_db", "deesser_en", "deesser_pct",
-        "autogain_en", "autogain_pct", "comp_en", "comp_ratio", "output_gain_db",
-        "limiter_en", "reverb_en", "reverb_mix_pct", "reverb_type"
-    };
-    for (const char* name : tracked_props) {
-        obs_property_t* p = obs_properties_get(props, name);
-        if (p) obs_property_set_modified_callback2(p, on_param_modified, data);
-    }
+        for (QLabel* lbl : mainWin->findChildren<QLabel*>()) {
+            if (lbl->text() == "VocalStudioUI") {
+                QWidget* scrollContent = lbl->parentWidget();
+                if (scrollContent && scrollContent->layout()) {
+                    // Очищаем стандартную форму OBS
+                    QLayout* lay = scrollContent->layout();
+                    while (QLayoutItem* item = lay->takeAt(0)) {
+                        if (item->widget()) item->widget()->deleteLater();
+                        delete item;
+                    }
+                    // Вставляем наш кастомный UI в стиле макета
+                    auto* ui = new VocalStudioWidget(f->context, &f->peak_in, &f->peak_out, scrollContent);
+                    lay->addWidget(ui);
+                }
+                break;
+            }
+        }
+    });
 
     return props;
 }
 
 static struct obs_audio_data* vocalmaster_filter_audio(void* data, struct obs_audio_data* audio) {
     auto* f = static_cast<VocalMasterData*>(data);
-    if (!audio || f->bypass_all) return audio;
+    if (!audio) return audio;
 
     size_t ch_count = std::min(f->channels, f->dsp.size());
     float sr = (float)f->sample_rate;
+    float max_in = 0.0f;
+    float max_out = 0.0f;
 
     for (size_t c = 0; c < ch_count; ++c) {
         float* samples = reinterpret_cast<float*>(audio->data[c]);
         if (!samples) continue;
 
         for (uint32_t i = 0; i < audio->frames; ++i) {
-            samples[i] = f->dsp[c].processSample(
-                samples[i], sr,
-                f->noise_suppress_en, f->noise_suppress_pct,
-                f->gate_en, f->gate_threshold_db,
-                f->hpf_en,
-                f->warmth_en, f->warmth_pct,
-                f->eq_en,
-                f->deesser_en, f->deesser_pct,
-                f->autogain_en, f->autogain_pct,
-                f->comp_en, f->comp_ratio,
-                f->output_gain_db, f->limiter_en,
-                f->reverb_en, f->reverb_mix_pct
-            );
+            float s_in = samples[i];
+            max_in = std::max(max_in, std::fabs(s_in));
+
+            float s_out = s_in;
+            if (!f->bypass_all) {
+                s_out = f->dsp.at(c).processSample(
+                    s_in, sr,
+                    f->noise_suppress_en, f->noise_suppress_pct,
+                    f->gate_en, f->gate_threshold_db,
+                    f->hpf_en,
+                    f->warmth_en, f->warmth_pct,
+                    f->eq_en,
+                    f->deesser_en, f->deesser_pct,
+                    f->autogain_en, f->autogain_pct,
+                    f->comp_en, f->comp_ratio,
+                    f->output_gain_db, f->limiter_en,
+                    f->reverb_en, f->reverb_mix_pct
+                );
+                samples[i] = s_out;
+            }
+            max_out = std::max(max_out, std::fabs(s_out));
         }
     }
+
+    float prev_in = f->peak_in.load();
+    while (max_in > prev_in && !f->peak_in.compare_exchange_weak(prev_in, max_in)) {}
+
+    float prev_out = f->peak_out.load();
+    while (max_out > prev_out && !f->peak_out.compare_exchange_weak(prev_out, max_out)) {}
+
     return audio;
 }
 
 void register_vocalmaster_filter() {
     struct obs_source_info info = {};
-    info.id = "stream_studio_vocalmaster";
+    info.id = "vocal_studio_filter";
     info.type = OBS_SOURCE_TYPE_FILTER;
     info.output_flags = OBS_SOURCE_AUDIO;
     info.get_name = vocalmaster_get_name;
