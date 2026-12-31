@@ -13,7 +13,7 @@ struct CamMasterData {
     gs_effect_t* effect = nullptr;
 
     std::vector<obs_hotkey_id> slot_hotkeys;
-    std::vector<CameraSlot> slots;
+    std::vector<CameraSlot> cam_slots;
     int active_slot = 0;
 
     bool is_applying = false;
@@ -77,9 +77,9 @@ static void apply_video_preset_to_settings(obs_data_t* settings, const VideoPres
 }
 
 static void save_slots_to_settings(obs_data_t* settings, const CamMasterData* f) {
-    for (size_t i = 0; i < f->slots.size(); ++i) {
+    for (size_t i = 0; i < f->cam_slots.size(); ++i) {
         std::string prefix = "slot_" + std::to_string(i) + "_";
-        const CameraSlot& s = f->slots.at(i);
+        const CameraSlot& s = f->cam_slots.at(i);
         obs_data_set_double(settings, (prefix + "x").c_str(), s.pos_x);
         obs_data_set_double(settings, (prefix + "y").c_str(), s.pos_y);
         obs_data_set_double(settings, (prefix + "scale").c_str(), s.scale_pct);
@@ -96,9 +96,9 @@ static void save_slots_to_settings(obs_data_t* settings, const CamMasterData* f)
 }
 
 static void activate_slot(CamMasterData* f, int idx, obs_data_t* settings = nullptr) {
-    if (idx < 0 || idx >= (int)f->slots.size()) return;
+    if (idx < 0 || idx >= (int)f->cam_slots.size()) return;
     f->active_slot = idx;
-    const CameraSlot& s = f->slots.at(idx);
+    const CameraSlot& s = f->cam_slots.at(idx);
 
     f->target_pos_x = s.pos_x;
     f->target_pos_y = s.pos_y;
@@ -182,7 +182,7 @@ static void cammaster_update(void* data, obs_data_t* settings) {
 
     int idx = std::clamp((int)obs_data_get_int(settings, "active_slot"), 0, 5);
     f->active_slot = idx;
-    CameraSlot& s = f->slots.at(idx);
+    CameraSlot& s = f->cam_slots.at(idx);
 
     s.pos_x = (float)obs_data_get_double(settings, "pos_x");
     s.pos_y = (float)obs_data_get_double(settings, "pos_y");
@@ -224,7 +224,7 @@ static void* cammaster_create(obs_data_t* settings, obs_source_t* source) {
     bfree(effect_path);
     obs_leave_graphics();
 
-    f->slots = {
+    f->cam_slots = {
         {"Слот 1: Игра (Круг в углу)", 1500.0f, 760.0f, 22.0f, 15.0f, 15.0f, 0.0f, 0.0f, 115.0f, 100.0f, 4.0f, 0xFF7C3AED, "stream_natural"},
         {"Слот 2: Общение (Крупное окно)", 360.0f, 140.0f, 62.0f, 0.0f, 0.0f, 0.0f, 0.0f, 100.0f, 18.0f, 3.0f, 0xFF3B82F6, "cinematic_teal"},
         {"Слот 3: Крупный план (Зум)", 460.0f, 180.0f, 52.0f, 10.0f, 10.0f, 5.0f, 5.0f, 145.0f, 25.0f, 3.0f, 0xFF10B981, "studio_portrait"},
@@ -236,18 +236,18 @@ static void* cammaster_create(obs_data_t* settings, obs_source_t* source) {
     for (size_t i = 0; i < 6; ++i) {
         std::string prefix = "slot_" + std::to_string(i) + "_";
         if (obs_data_has_user_value(settings, (prefix + "x").c_str())) {
-            f->slots.at(i).pos_x = (float)obs_data_get_double(settings, (prefix + "x").c_str());
-            f->slots.at(i).pos_y = (float)obs_data_get_double(settings, (prefix + "y").c_str());
-            f->slots.at(i).scale_pct = (float)obs_data_get_double(settings, (prefix + "scale").c_str());
-            f->slots.at(i).crop_left = (float)obs_data_get_double(settings, (prefix + "crop_l").c_str());
-            f->slots.at(i).crop_right = (float)obs_data_get_double(settings, (prefix + "crop_r").c_str());
-            f->slots.at(i).crop_top = (float)obs_data_get_double(settings, (prefix + "crop_t").c_str());
-            f->slots.at(i).crop_bottom = (float)obs_data_get_double(settings, (prefix + "crop_b").c_str());
-            f->slots.at(i).zoom_pct = (float)obs_data_get_double(settings, (prefix + "zoom").c_str());
-            f->slots.at(i).roundness_pct = (float)obs_data_get_double(settings, (prefix + "round").c_str());
-            f->slots.at(i).border_px = (float)obs_data_get_double(settings, (prefix + "border").c_str());
-            f->slots.at(i).border_color = (uint32_t)obs_data_get_int(settings, (prefix + "color").c_str());
-            f->slots.at(i).preset_id = obs_data_get_string(settings, (prefix + "preset").c_str());
+            f->cam_slots.at(i).pos_x = (float)obs_data_get_double(settings, (prefix + "x").c_str());
+            f->cam_slots.at(i).pos_y = (float)obs_data_get_double(settings, (prefix + "y").c_str());
+            f->cam_slots.at(i).scale_pct = (float)obs_data_get_double(settings, (prefix + "scale").c_str());
+            f->cam_slots.at(i).crop_left = (float)obs_data_get_double(settings, (prefix + "crop_l").c_str());
+            f->cam_slots.at(i).crop_right = (float)obs_data_get_double(settings, (prefix + "crop_r").c_str());
+            f->cam_slots.at(i).crop_top = (float)obs_data_get_double(settings, (prefix + "crop_t").c_str());
+            f->cam_slots.at(i).crop_bottom = (float)obs_data_get_double(settings, (prefix + "crop_b").c_str());
+            f->cam_slots.at(i).zoom_pct = (float)obs_data_get_double(settings, (prefix + "zoom").c_str());
+            f->cam_slots.at(i).roundness_pct = (float)obs_data_get_double(settings, (prefix + "round").c_str());
+            f->cam_slots.at(i).border_px = (float)obs_data_get_double(settings, (prefix + "border").c_str());
+            f->cam_slots.at(i).border_color = (uint32_t)obs_data_get_int(settings, (prefix + "color").c_str());
+            f->cam_slots.at(i).preset_id = obs_data_get_string(settings, (prefix + "preset").c_str());
         }
 
         std::string hk_id = "CamMaster.Slot" + std::to_string(i + 1);
