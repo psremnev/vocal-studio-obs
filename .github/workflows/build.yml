@@ -33,6 +33,10 @@ jobs:
           gh release download $env:OBS_VERSION `
             --repo obsproject/obs-studio `
             --pattern "OBS-Studio-$($env:OBS_VERSION)-Windows.zip" `
+            --dir deps
+
+          gh release download $env:OBS_VERSION `
+            --repo obsproject/obs-studio `
             --archive zip `
             --dir deps
 
