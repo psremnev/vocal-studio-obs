@@ -1,22 +1,22 @@
 cmake_minimum_required(VERSION 3.22)
-project(stream-studio-obs VERSION 1.0.0)
+project(stream-studio-obs VERSION 1.1.0)
 
 set(CMAKE_CXX_STANDARD 17)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
+set(CMAKE_AUTOMOC ON)
 
 find_package(Qt6 COMPONENTS Widgets Core Gui REQUIRED)
 
 set(PLUGIN_SOURCES
     src/plugin-main.cpp
     src/audio-filter.cpp
-    src/video-filter.cpp
 )
 
 set(PLUGIN_HEADERS
     src/plugin-helpers.hpp
     src/dsp-engine.hpp
     src/audio-presets.hpp
-    src/video-presets.hpp
+    src/vocal-ui.hpp
 )
 
 add_library(${PROJECT_NAME} MODULE ${PLUGIN_SOURCES} ${PLUGIN_HEADERS})
