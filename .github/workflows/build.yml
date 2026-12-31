@@ -18,23 +18,28 @@ jobs:
         uses: lukka/get-cmake@latest
 
       - name: Download OBS Dependencies & SDK
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         shell: pwsh
         run: |
           New-Item -ItemType Directory -Force -Path deps
-          $depsUrl = "https://github.com" + $env:OBS_DEPS_VERSION + "/windows-deps-" + $env:OBS_DEPS_VERSION + "-x64.zip"
-          $qtUrl = "https://github.com" + $env:OBS_DEPS_VERSION + "/windows-deps-qt6-" + $env:OBS_DEPS_VERSION + "-x64.zip"
-          $obsUrl = "https://github.com/obsproject/obs-studio/releases/download/" + $env:OBS_VERSION + "/OBS-Studio-" + $env:OBS_VERSION + "-Windows.zip"
-          $srcUrl = "https://github.com" + $env:OBS_VERSION + ".zip"
 
-          Invoke-WebRequest -Uri $depsUrl -OutFile "deps/win-deps.zip"
-          Invoke-WebRequest -Uri $qtUrl -OutFile "deps/qt6-deps.zip"
-          Invoke-WebRequest -Uri $obsUrl -OutFile "deps/obs-bin.zip"
-          Invoke-WebRequest -Uri $srcUrl -OutFile "deps/obs-src.zip"
+          gh release download $env:OBS_DEPS_VERSION `
+            --repo obsproject/obs-deps `
+            --pattern "windows-deps-$($env:OBS_DEPS_VERSION)-x64.zip" `
+            --pattern "windows-deps-qt6-$($env:OBS_DEPS_VERSION)-x64.zip" `
+            --dir deps
 
-          Expand-Archive -Path "deps/win-deps.zip" -DestinationPath "deps/sdk" -Force
-          Expand-Archive -Path "deps/qt6-deps.zip" -DestinationPath "deps/sdk" -Force
-          Expand-Archive -Path "deps/obs-bin.zip" -DestinationPath "deps/obs-bin" -Force
-          Expand-Archive -Path "deps/obs-src.zip" -DestinationPath "deps/obs-src" -Force
+          gh release download $env:OBS_VERSION `
+            --repo obsproject/obs-studio `
+            --pattern "OBS-Studio-$($env:OBS_VERSION)-Windows.zip" `
+            --archive zip `
+            --dir deps
+
+          Expand-Archive -Path "deps/windows-deps-$($env:OBS_DEPS_VERSION)-x64.zip" -DestinationPath "deps/sdk" -Force
+          Expand-Archive -Path "deps/windows-deps-qt6-$($env:OBS_DEPS_VERSION)-x64.zip" -DestinationPath "deps/sdk" -Force
+          Expand-Archive -Path "deps/OBS-Studio-$($env:OBS_VERSION)-Windows.zip" -DestinationPath "deps/obs-bin" -Force
+          Expand-Archive -Path "deps/obs-studio-$($env:OBS_VERSION).zip" -DestinationPath "deps/obs-src" -Force
 
       - name: Build OBS Import Libraries
         shell: pwsh
@@ -51,7 +56,18 @@ jobs:
           Copy-Item "$obsSrc/libobs/callback" -Destination "deps/obs-lib/include/" -Recurse -Force
           Copy-Item "$obsSrc/UI/obs-frontend-api/obs-frontend-api.h" -Destination "deps/obs-lib/include/" -Force
 
-          # Генерируем .lib из установленных DLL OBS
+          # Создаем базовый obsconfig.h, необходимый для компиляции заголовков libobs
+          @"
+          #pragma once
+          #define OBS_VERSION "$($env:OBS_VERSION)"
+          #define OBS_DATA_PATH "../../data"
+          #define OBS_INSTALL_PREFIX ""
+          #define OBS_PLUGIN_DESTINATION "obs-plugins/64bit"
+          #define OBS_RELATIVE_PREFIX "../../"
+          #define OBS_RELEASE_CANDIDATE 0
+          #define OBS_BETA 0
+          "@ | Out-File -Encoding ASCII "deps/obs-lib/include/obsconfig.h"
+
           $vsPath = & "${env:ProgramFiles(x86)}\Microsoft Visual Studio\Installer\vswhere.exe" -latest -property installationPath
           $dumpbin = Get-ChildItem "$vsPath\VC\Tools\MSVC\*\bin\Hostx64\x64\dumpbin.exe" | Select-Object -First 1
           $libTool = Get-ChildItem "$vsPath\VC\Tools\MSVC\*\bin\Hostx64\x64\lib.exe" | Select-Object -First 1
