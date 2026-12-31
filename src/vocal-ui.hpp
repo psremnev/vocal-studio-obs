@@ -93,7 +93,7 @@ public:
     VocalStudioWidget(obs_source_t* source, std::atomic<float>* pIn, std::atomic<float>* pOut, QWidget* parent = nullptr)
         : QWidget(parent), filterSource(source), peakInPtr(pIn), peakOutPtr(pOut) {
 
-        setMinimumWidth(680);
+        setMinimumWidth(720);
         setStyleSheet(R"(
             QWidget { background-color: #16181f; color: #e2e8f0; font-family: 'Segoe UI', sans-serif; font-size: 12px; }
             QFrame#Card { background-color: #1e212b; border: 1px solid #2d3240; border-radius: 8px; }
@@ -172,10 +172,11 @@ public:
             QFrame* card = new QFrame();
             card->setObjectName("Card");
             outLay = new QVBoxLayout(card);
-            outLay->setContentsMargins(12, 10, 12, 10);
-            outLay->setSpacing(6);
+            outLay->setContentsMargins(14, 12, 14, 14);
+            outLay->setSpacing(9);
             QLabel* lbl = new QLabel(title);
             lbl->setObjectName("CardTitle");
+            lbl->setStyleSheet("margin-bottom: 4px; font-weight: 700; font-size: 12px; color: #a78bfa;");
             outLay->addWidget(lbl);
             return card;
         };
@@ -187,16 +188,17 @@ public:
             r.decimals = dec;
 
             QHBoxLayout* row = new QHBoxLayout();
-            row->setSpacing(8);
+            row->setSpacing(10);
+            row->setContentsMargins(0, 0, 0, 4);
             QLabel* nameLbl = new QLabel(label);
-            nameLbl->setMinimumWidth(115);
+            nameLbl->setMinimumWidth(130);
             nameLbl->setStyleSheet("color: #94a3b8;");
 
             r.slider = new QSlider(Qt::Horizontal);
             r.slider->setRange((int)std::round(minV * r.scale), (int)std::round(maxV * r.scale));
 
             r.valLabel = new QLabel();
-            r.valLabel->setMinimumWidth(52);
+            r.valLabel->setMinimumWidth(56);
             r.valLabel->setAlignment(Qt::AlignRight | Qt::AlignVCenter);
             r.valLabel->setStyleSheet("font-weight: 600; color: #e2e8f0;");
 
@@ -211,7 +213,7 @@ public:
             lay->addLayout(row);
             return r;
         };
-
+            
         auto bindCheck = [this](QCheckBox* cb) {
             connect(cb, &QCheckBox::toggled, [this](bool) {
                 if (!isSyncing) onUserChangedControl();
