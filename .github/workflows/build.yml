@@ -1,4 +1,4 @@
-name: Build stream-studio-obs (Windows)
+name: Build vocal-studio-obs (Windows)
 
 on:
   workflow_dispatch:
@@ -60,7 +60,6 @@ jobs:
           Copy-Item "$obsSrc/libobs/callback" -Destination "deps/obs-lib/include/" -Recurse -Force
           Copy-Item "$obsSrc/UI/obs-frontend-api/obs-frontend-api.h" -Destination "deps/obs-lib/include/" -Force
 
-          # Создаем базовый obsconfig.h, необходимый для компиляции заголовков libobs
           @"
           #pragma once
           #define OBS_VERSION "$($env:OBS_VERSION)"
@@ -101,12 +100,10 @@ jobs:
         shell: pwsh
         run: |
           New-Item -ItemType Directory -Force -Path package/obs-plugins/64bit
-          New-Item -ItemType Directory -Force -Path package/data/obs-plugins/stream-studio-obs
-          Copy-Item "build/Release/stream-studio-obs.dll" -Destination "package/obs-plugins/64bit/"
-          Copy-Item "data/*" -Destination "package/data/obs-plugins/stream-studio-obs/" -Recurse -Force
+          Copy-Item "build/Release/vocal-studio-obs.dll" -Destination "package/obs-plugins/64bit/"
 
       - name: Upload Artifact
         uses: actions/upload-artifact@v4
         with:
-          name: stream-studio-obs-Windows-x64
+          name: vocal-studio-obs-Windows-x64
           path: package/
