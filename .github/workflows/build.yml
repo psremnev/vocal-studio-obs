@@ -97,8 +97,14 @@ jobs:
             -DOBS_INCLUDE_DIR="$PWD/deps/obs-lib/include" `
             -DOBS_LIB_DIR="$PWD/deps/obs-lib/lib"
           cmake --build build --config Release
+          
+      - name: Package Plugin Archive
+        shell: pwsh
+        run: |
+          New-Item -ItemType Directory -Force -Path package/obs-plugins/64bit
+          Copy-Item "build/Release/vocal-studio-obs.dll" -Destination "package/obs-plugins/64bit/"
 
-            - name: Upload Artifact
+      - name: Upload Artifact
         uses: actions/upload-artifact@v4
         with:
           name: vocal-studio-obs-Windows-x64
