@@ -2,7 +2,9 @@ name: Build vocal-studio-obs (Windows)
 
 on:
   workflow_dispatch:
-
+  release:
+    types: [published]
+    
 env:
   OBS_VERSION: "30.2.3"
   OBS_DEPS_VERSION: "2024-03-19"
@@ -96,14 +98,17 @@ jobs:
             -DOBS_LIB_DIR="$PWD/deps/obs-lib/lib"
           cmake --build build --config Release
 
-      - name: Package Plugin Archive
-        shell: pwsh
-        run: |
-          New-Item -ItemType Directory -Force -Path package/obs-plugins/64bit
-          Copy-Item "build/Release/vocal-studio-obs.dll" -Destination "package/obs-plugins/64bit/"
-
-      - name: Upload Artifact
+            - name: Upload Artifact
         uses: actions/upload-artifact@v4
         with:
           name: vocal-studio-obs-Windows-x64
           path: package/
+
+      - name: Attach ZIP to GitHub Release
+        if: github.event_name == 'release'
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        shell: pwsh
+        run: |
+          Compress-Archive -Path "package/*" -DestinationPath "vocal-studio-obs-Windows-x64.zip" -Force
+          gh release upload ${{ github.event.release.tag_name }} "vocal-studio-obs-Windows-x64.zip" --clobber
