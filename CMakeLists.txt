@@ -4,8 +4,6 @@ project(stream-studio-obs VERSION 1.0.0)
 set(CMAKE_CXX_STANDARD 17)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
 
-find_package(libobs REQUIRED)
-find_package(obs-frontend-api REQUIRED)
 find_package(Qt6 COMPONENTS Widgets Core Gui REQUIRED)
 
 set(PLUGIN_SOURCES
@@ -23,9 +21,12 @@ set(PLUGIN_HEADERS
 
 add_library(${PROJECT_NAME} MODULE ${PLUGIN_SOURCES} ${PLUGIN_HEADERS})
 
+target_include_directories(${PROJECT_NAME} PRIVATE "${OBS_INCLUDE_DIR}")
+target_link_directories(${PROJECT_NAME} PRIVATE "${OBS_LIB_DIR}")
+
 target_link_libraries(${PROJECT_NAME} PRIVATE
-    OBS::libobs
-    OBS::obs-frontend-api
+    obs
+    obs-frontend-api
     Qt6::Widgets
     Qt6::Core
     Qt6::Gui
@@ -38,12 +39,3 @@ if(WIN32)
         OUTPUT_NAME "stream-studio-obs"
     )
 endif()
-
-install(TARGETS ${PROJECT_NAME}
-    RUNTIME DESTINATION "obs-plugins/64bit"
-    LIBRARY DESTINATION "obs-plugins/64bit"
-)
-
-install(DIRECTORY data/
-    DESTINATION "data/obs-plugins/${PROJECT_NAME}"
-)
