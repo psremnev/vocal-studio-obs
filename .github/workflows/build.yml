@@ -5,6 +5,7 @@ on:
 
 env:
   OBS_VERSION: "30.2.3"
+  OBS_DEPS_VERSION: "2024-03-19"
 
 jobs:
   build-windows:
@@ -13,29 +14,68 @@ jobs:
       - name: Checkout repository
         uses: actions/checkout@v4
 
-      - name: Setup CMake & Ninja
+      - name: Setup CMake
         uses: lukka/get-cmake@latest
 
-      - name: Download OBS Studio SDK & Dependencies
+      - name: Download OBS Dependencies & SDK
         shell: pwsh
         run: |
           New-Item -ItemType Directory -Force -Path deps
-          Invoke-WebRequest -Uri "https://github.com{{ env.OBS_VERSION }}/OBS-Studio-${{ env.OBS_VERSION }}-Windows.zip" -OutFile "deps/obs.zip"
-          Expand-Archive -Path "deps/obs.zip" -DestinationPath "deps/obs" -Force
-          
-          Invoke-WebRequest -Uri "https://github.com{{ env.OBS_VERSION }}.zip" -OutFile "deps/obs-src.zip"
+          $depsUrl = "https://github.com" + $env:OBS_DEPS_VERSION + "/windows-deps-" + $env:OBS_DEPS_VERSION + "-x64.zip"
+          $qtUrl = "https://github.com" + $env:OBS_DEPS_VERSION + "/windows-deps-qt6-" + $env:OBS_DEPS_VERSION + "-x64.zip"
+          $obsUrl = "https://github.com/obsproject/obs-studio/releases/download/" + $env:OBS_VERSION + "/OBS-Studio-" + $env:OBS_VERSION + "-Windows.zip"
+          $srcUrl = "https://github.com" + $env:OBS_VERSION + ".zip"
+
+          Invoke-WebRequest -Uri $depsUrl -OutFile "deps/win-deps.zip"
+          Invoke-WebRequest -Uri $qtUrl -OutFile "deps/qt6-deps.zip"
+          Invoke-WebRequest -Uri $obsUrl -OutFile "deps/obs-bin.zip"
+          Invoke-WebRequest -Uri $srcUrl -OutFile "deps/obs-src.zip"
+
+          Expand-Archive -Path "deps/win-deps.zip" -DestinationPath "deps/sdk" -Force
+          Expand-Archive -Path "deps/qt6-deps.zip" -DestinationPath "deps/sdk" -Force
+          Expand-Archive -Path "deps/obs-bin.zip" -DestinationPath "deps/obs-bin" -Force
           Expand-Archive -Path "deps/obs-src.zip" -DestinationPath "deps/obs-src" -Force
 
-      - name: Configure CMake
+      - name: Build OBS Import Libraries
         shell: pwsh
         run: |
           $obsSrc = (Get-ChildItem "deps/obs-src" | Select-Object -First 1).FullName
-          cmake -B build -G "Visual Studio 17 2022" -A x64 `
-            -Dlibobs_DIR="$obsSrc/libobs" `
-            -DCMAKE_PREFIX_PATH="$PWD/deps/obs"
+          $binDir = "$PWD/deps/obs-bin/bin/64bit"
+          New-Item -ItemType Directory -Force -Path deps/obs-lib/include
+          New-Item -ItemType Directory -Force -Path deps/obs-lib/lib
 
-      - name: Build Plugin
-        run: cmake --build build --config Release
+          Copy-Item "$obsSrc/libobs/*.h" -Destination "deps/obs-lib/include/" -Recurse -Force
+          Copy-Item "$obsSrc/libobs/util" -Destination "deps/obs-lib/include/" -Recurse -Force
+          Copy-Item "$obsSrc/libobs/graphics" -Destination "deps/obs-lib/include/" -Recurse -Force
+          Copy-Item "$obsSrc/libobs/media-io" -Destination "deps/obs-lib/include/" -Recurse -Force
+          Copy-Item "$obsSrc/libobs/callback" -Destination "deps/obs-lib/include/" -Recurse -Force
+          Copy-Item "$obsSrc/UI/obs-frontend-api/obs-frontend-api.h" -Destination "deps/obs-lib/include/" -Force
+
+          # Генерируем .lib из установленных DLL OBS
+          $vsPath = & "${env:ProgramFiles(x86)}\Microsoft Visual Studio\Installer\vswhere.exe" -latest -property installationPath
+          $dumpbin = Get-ChildItem "$vsPath\VC\Tools\MSVC\*\bin\Hostx64\x64\dumpbin.exe" | Select-Object -First 1
+          $libTool = Get-ChildItem "$vsPath\VC\Tools\MSVC\*\bin\Hostx64\x64\lib.exe" | Select-Object -First 1
+
+          foreach ($dll in @("obs", "obs-frontend-api")) {
+              $exports = & $dumpbin.FullName /EXPORTS "$binDir\$dll.dll"
+              $defLines = @("LIBRARY $dll", "EXPORTS")
+              foreach ($line in $exports) {
+                  if ($line -match '^\s*\d+\s+[0-9A-Fa-f]+\s+[0-9A-Fa-f]+\s+([^\s=]+)') {
+                      $defLines += "  $($Matches[1])"
+                  }
+              }
+              $defLines | Out-File -Encoding ASCII "deps/obs-lib/lib/$dll.def"
+              & $libTool.FullName /def:"deps/obs-lib/lib/$dll.def" /out:"deps/obs-lib/lib/$dll.lib" /machine:x64
+          }
+
+      - name: Configure & Build Plugin
+        shell: pwsh
+        run: |
+          cmake -B build -G "Visual Studio 17 2022" -A x64 `
+            -DCMAKE_PREFIX_PATH="$PWD/deps/sdk" `
+            -DOBS_INCLUDE_DIR="$PWD/deps/obs-lib/include" `
+            -DOBS_LIB_DIR="$PWD/deps/obs-lib/lib"
+          cmake --build build --config Release
 
       - name: Package Plugin Archive
         shell: pwsh
