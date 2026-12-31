@@ -1,0 +1,52 @@
+name: Build stream-studio-obs (Windows)
+
+on:
+  workflow_dispatch:
+
+env:
+  OBS_VERSION: "30.2.3"
+
+jobs:
+  build-windows:
+    runs-on: windows-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup CMake & Ninja
+        uses: lukka/get-cmake@latest
+
+      - name: Download OBS Studio SDK & Dependencies
+        shell: pwsh
+        run: |
+          New-Item -ItemType Directory -Force -Path deps
+          Invoke-WebRequest -Uri "https://github.com{{ env.OBS_VERSION }}/OBS-Studio-${{ env.OBS_VERSION }}-Windows.zip" -OutFile "deps/obs.zip"
+          Expand-Archive -Path "deps/obs.zip" -DestinationPath "deps/obs" -Force
+          
+          Invoke-WebRequest -Uri "https://github.com{{ env.OBS_VERSION }}.zip" -OutFile "deps/obs-src.zip"
+          Expand-Archive -Path "deps/obs-src.zip" -DestinationPath "deps/obs-src" -Force
+
+      - name: Configure CMake
+        shell: pwsh
+        run: |
+          $obsSrc = (Get-ChildItem "deps/obs-src" | Select-Object -First 1).FullName
+          cmake -B build -G "Visual Studio 17 2022" -A x64 `
+            -Dlibobs_DIR="$obsSrc/libobs" `
+            -DCMAKE_PREFIX_PATH="$PWD/deps/obs"
+
+      - name: Build Plugin
+        run: cmake --build build --config Release
+
+      - name: Package Plugin Archive
+        shell: pwsh
+        run: |
+          New-Item -ItemType Directory -Force -Path package/obs-plugins/64bit
+          New-Item -ItemType Directory -Force -Path package/data/obs-plugins/stream-studio-obs
+          Copy-Item "build/Release/stream-studio-obs.dll" -Destination "package/obs-plugins/64bit/"
+          Copy-Item "data/*" -Destination "package/data/obs-plugins/stream-studio-obs/" -Recurse -Force
+
+      - name: Upload Artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: stream-studio-obs-Windows-x64
+          path: package/
