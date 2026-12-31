@@ -280,3 +280,85 @@ static void* cammaster_create(obs_data_t* settings, obs_source_t* source) {
 
     return f;
 }
+static void cammaster_destroy(void* data) {
+    auto* f = static_cast<CamMasterData*>(data);
+    for (auto hk : f->slot_hotkeys) {
+        if (hk != OBS_INVALID_HOTKEY_ID) obs_hotkey_unregister(hk);
+    }
+    if (f->effect) {
+        obs_enter_graphics();
+        gs_effect_destroy(f->effect);
+        obs_leave_graphics();
+    }
+    delete f;
+}
+
+static void cammaster_defaults(obs_data_t* settings) {
+    obs_data_set_default_string(settings, "preset", "stream_natural");
+    obs_data_set_default_bool(settings, "compare_original", false);
+    obs_data_set_default_bool(settings, "animate_move", true);
+    obs_data_set_default_int(settings, "active_slot", 0);
+
+    obs_data_set_default_double(settings, "pos_x", 1500.0);
+    obs_data_set_default_double(settings, "pos_y", 760.0);
+    obs_data_set_default_double(settings, "scale_pct", 22.0);
+    obs_data_set_default_double(settings, "crop_left", 15.0);
+    obs_data_set_default_double(settings, "crop_right", 15.0);
+    obs_data_set_default_double(settings, "crop_top", 0.0);
+    obs_data_set_default_double(settings, "crop_bottom", 0.0);
+    obs_data_set_default_double(settings, "zoom_pct", 115.0);
+    obs_data_set_default_double(settings, "roundness_pct", 100.0);
+    obs_data_set_default_double(settings, "border_px", 4.0);
+    obs_data_set_default_int(settings, "border_color", 0xFF7C3AED);
+
+    const auto& p = GetVideoPresets()[0];
+    obs_data_set_default_bool(settings, "light_en", p.light_en);
+    obs_data_set_default_double(settings, "exposure", p.exposure);
+    obs_data_set_default_double(settings, "contrast", p.contrast);
+    obs_data_set_default_double(settings, "shadows", p.shadows);
+
+    obs_data_set_default_bool(settings, "color_en", p.color_en);
+    obs_data_set_default_double(settings, "temperature", p.temperature);
+    obs_data_set_default_double(settings, "tint", p.tint);
+    obs_data_set_default_double(settings, "vibrance", p.vibrance);
+    obs_data_set_default_double(settings, "monochrome", p.monochrome);
+
+    obs_data_set_default_bool(settings, "portrait_en", p.portrait_en);
+    obs_data_set_default_double(settings, "skin_smooth", p.skin_smooth);
+    obs_data_set_default_double(settings, "sharpen", p.sharpen);
+    obs_data_set_default_double(settings, "bg_blur", p.bg_blur);
+
+    obs_data_set_default_bool(settings, "cinema_en", p.cinema_en);
+    obs_data_set_default_double(settings, "vignette", p.vignette);
+    obs_data_set_default_double(settings, "teal_orange", p.teal_orange);
+}
+
+static bool on_video_preset_changed(void* data, obs_properties_t*, obs_property_t*, obs_data_t* settings) {
+    auto* f = static_cast<CamMasterData*>(data);
+    std::string selected = obs_data_get_string(settings, "preset");
+    if (selected == "custom") return false;
+
+    f->is_applying = true;
+    for (const auto& p : GetVideoPresets()) {
+        if (p.id == selected) {
+            apply_video_preset_to_settings(settings, p);
+            break;
+        }
+    }
+    cammaster_update(f, settings);
+    f->is_applying = false;
+    return true;
+}
+
+static bool on_slot_changed(void* data, obs_properties_t*, obs_property_t*, obs_data_t* settings) {
+    auto* f = static_cast<CamMasterData*>(data);
+    if (f->is_applying) return false;
+    int idx = (int)obs_data_get_int(settings, "active_slot");
+    activate_slot(f, idx, settings);
+    return true;
+}
+
+static bool on_cam_hotkeys_clicked(obs_properties_t*, obs_property_t*, void*) {
+    OpenOBSHotkeysSettings();
+    return false;
+}
